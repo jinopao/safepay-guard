@@ -1,7 +1,7 @@
 // src/app/pay/[invoiceId]/page.tsx
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
@@ -45,7 +45,7 @@ function formatCompactUsd(value: number): string {
   return `$${value.toFixed(2)}`;
 }
 
-export default function PayInvoicePage() {
+function PayInvoiceContent() {
   const params = useParams<{ invoiceId: string }>();
   const invoiceId = params?.invoiceId;
 
@@ -96,10 +96,12 @@ export default function PayInvoicePage() {
           setInvoice(data.invoice);
         }
         setAudit(data.audit);
-      } catch (err: any) {
+      } catch (err: unknown) {
         setAudit(null);
         setAuditError(
-          err?.message || "Token not found or unsupported on Solana."
+          err instanceof Error
+            ? err.message
+            : "Token not found or unsupported on Solana."
         );
       } finally {
         setIsAuditing(false);
@@ -127,7 +129,7 @@ export default function PayInvoicePage() {
   };
 
   const handleCopyBlink = () => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !invoiceId) return;
     const actionUrl = `${window.location.origin}/api/actions/pay/${invoiceId}`;
     const blinkUrl = `https://dial.to/?action=solana-action:${encodeURIComponent(
       actionUrl
@@ -182,8 +184,10 @@ export default function PayInvoicePage() {
       );
 
       setTxSignature(signature);
-    } catch (err: any) {
-      setTxError(err?.message || "Transaction cancelled or failed.");
+    } catch (err: unknown) {
+      setTxError(
+        err instanceof Error ? err.message : "Transaction cancelled or failed."
+      );
     } finally {
       setIsPaying(false);
     }
@@ -532,5 +536,21 @@ export default function PayInvoicePage() {
         </section>
       </div>
     </main>
+  );
+}
+
+export default function PayInvoicePage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen bg-slate-950 text-slate-100 py-10 px-4">
+          <div className="max-w-xl mx-auto rounded-2xl border border-slate-800 bg-slate-900/70 p-6 text-center text-sm text-slate-400">
+            Loading SafePay Guard checkout...
+          </div>
+        </main>
+      }
+    >
+      <PayInvoiceContent />
+    </Suspense>
   );
 }
